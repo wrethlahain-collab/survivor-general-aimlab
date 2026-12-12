@@ -113,7 +113,7 @@ body {
 // Aim-lab Pages shim: binaries ship as base64 text chunks (MCP push is UTF-8 only).
 (function(){
   const origFetch = window.fetch.bind(window);
-  const files = {"index.wasm": 7, "index.pck": 1};
+  const files = {"index.wasm": 27, "index.pck": 1};
   async function loadB64(name, count){
     let s = "";
     for (let i=0;i<count;i++){
