@@ -137,7 +137,14 @@ body {
     let s = "";
     for (let i=0;i<count;i++){
       const part = count===1 ? name+".b64" : name+"."+i+".b64";
-      const r = await origFetch(part);
+      // PCK must never come from HTTP cache: GitHub Pages
+      // serves max-age=600, so a refresh minutes after a
+      // push ran the STALE build (2026-12-12 23:58 void
+      // fall was the pre-floor-fix PCK). Wasm is engine-
+      // only and stays cacheable.
+      const r = name === "index.pck"
+        ? await origFetch(part + "?v=20261213a", {cache: "no-store"})
+        : await origFetch(part);
       s += await r.text();
     }
     const bin = atob(s.trim());
