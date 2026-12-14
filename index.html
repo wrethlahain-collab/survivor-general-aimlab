@@ -132,7 +132,7 @@ body {
 // Aim-lab Pages shim: binaries ship as base64 text chunks (MCP push is UTF-8 only).
 (function(){
   const origFetch = window.fetch.bind(window);
-  const files = {"index.wasm": 27, "index.pck": 1};
+  const files = {"index.wasm": 27, "index.pck": 1466856};
   // Expected base64 text length per chunk. 2026-12-13:
   // Pages/Fastly intermittently served 0-byte bodies for
   // plain URLs (index.js, worklets, chunks) -- one empty
@@ -145,7 +145,7 @@ body {
     let lastErr = null;
     for (let attempt=0; attempt<5; attempt++){
       try {
-        const url = part + "?v=20261213m" + (attempt ? "&r="+attempt : "");
+        const url = part + "?v=20261213n" + (attempt ? "&r="+attempt : "");
         const r = await origFetch(url, noStore || attempt ? {cache:"no-store"} : undefined);
         const t = await r.text();
         if (r.ok && t.trim().length === want) return t;
@@ -188,7 +188,7 @@ body {
 window.__loadEngineScript = async function(){
   for (let attempt=0; attempt<5; attempt++){
     try {
-      const r = await fetch("index.js?v=20261213m"+(attempt?"&r="+attempt:""),
+      const r = await fetch("index.js?v=20261213n"+(attempt?"&r="+attempt:""),
         attempt ? {cache:"no-store"} : undefined);
       const t = await r.text();
       if (r.ok && t.length === 279815){ (0,eval)(t); if (typeof Engine !== "undefined") return; }
@@ -200,7 +200,7 @@ window.__loadEngineScript = async function(){
 </script>
 		<script>
 function __aimLabInit(){
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1458280,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1466856,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
