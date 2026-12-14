@@ -132,38 +132,46 @@ body {
 // Aim-lab Pages shim: binaries ship as base64 text chunks (MCP push is UTF-8 only).
 (function(){
   const origFetch = window.fetch.bind(window);
-  const files = {"index.wasm": 27, "index.pck": 1466856};
+  const files = ["index.wasm", "index.pck"];
   // Expected base64 text length per chunk. 2026-12-13:
   // Pages/Fastly intermittently served 0-byte bodies for
   // plain URLs (index.js, worklets, chunks) -- one empty
   // chunk killed the load on a stuck bar with no retry.
   // Every fetch is now versioned, length-validated and
   // retried; a short/empty body can never reach atob.
-  const chunkLen = {"index.pck": [1944376],
+  // Chunk count is DERIVED from this table (2026-12-13
+  // 22:08 snag: a separate count map had the PCK byte size
+  // in it, so the shim fetched nonexistent index.pck.0.b64
+  // -- the 9,378-byte 404 page -- and a stale expected
+  // length. One table, no mismatch possible. PCK split
+  // into 4 chunks so a truncated retry is ~489 KB, not 2 MB.
+  const chunkLen = {"index.pck": Array(4).fill(488952),
     "index.wasm": Array(26).fill(2000000).concat([686340])};
   async function fetchChunk(part, want, noStore){
     let lastErr = null;
-    for (let attempt=0; attempt<5; attempt++){
+    for (let attempt=0; attempt<8; attempt++){
       try {
-        const url = part + "?v=20261213n" + (attempt ? "&r="+attempt : "");
+        const url = part + "?v=20261213o" + (attempt ? "&r="+attempt+"-"+Date.now() : "");
         const r = await origFetch(url, noStore || attempt ? {cache:"no-store"} : undefined);
         const t = await r.text();
-        if (r.ok && t.trim().length === want) return t;
-        lastErr = new Error(part+" got "+t.trim().length+" of "+want+" bytes");
+        const body = t.trim();
+        if (r.ok && body.length === want && /^[A-Za-z0-9+/=]+$/.test(body)) return body;
+        lastErr = new Error(part+" got "+body.length+" of "+want+" bytes (HTTP "+r.status+")");
       } catch(e){ lastErr = e; }
-      await new Promise(res => setTimeout(res, 400*(attempt+1)));
+      await new Promise(res => setTimeout(res, Math.min(400*(attempt+1), 3000)));
     }
     throw lastErr;
   }
-  async function loadB64(name, count){
+  async function loadB64(name){
+    const lens = chunkLen[name];
     let s = "";
-    for (let i=0;i<count;i++){
-      const part = count===1 ? name+".b64" : name+"."+i+".b64";
+    for (let i=0;i<lens.length;i++){
+      const part = name+"."+i+".b64";
       // PCK must never come from HTTP cache: GitHub Pages
       // serves max-age=600, so a refresh minutes after a
       // push ran the STALE build (2026-12-12 23:58 void
       // fall was the pre-floor-fix PCK).
-      s += await fetchChunk(part, chunkLen[name][i], name === "index.pck");
+      s += await fetchChunk(part, lens[i], name === "index.pck");
     }
     const bin = atob(s.trim());
     const bytes = new Uint8Array(bin.length);
@@ -172,9 +180,9 @@ body {
   }
   window.fetch = async function(input, init){
     const url = typeof input === "string" ? input : input.url;
-    for (const name of Object.keys(files)){
+    for (const name of files){
       if (url.endsWith(name)){
-        const bytes = await loadB64(name, files[name]);
+        const bytes = await loadB64(name);
         return new Response(bytes, {status:200, headers:{"Content-Type": name.endsWith(".wasm") ? "application/wasm" : "application/octet-stream", "Content-Length": String(bytes.length)}});
       }
     }
@@ -188,7 +196,7 @@ body {
 window.__loadEngineScript = async function(){
   for (let attempt=0; attempt<5; attempt++){
     try {
-      const r = await fetch("index.js?v=20261213n"+(attempt?"&r="+attempt:""),
+      const r = await fetch("index.js?v=20261213o"+(attempt?"&r="+attempt:""),
         attempt ? {cache:"no-store"} : undefined);
       const t = await r.text();
       if (r.ok && t.length === 279815){ (0,eval)(t); if (typeof Engine !== "undefined") return; }
