@@ -133,6 +133,28 @@ body {
 (function(){
   const origFetch = window.fetch.bind(window);
   const files = {"index.wasm": 27, "index.pck": 1};
+  // Expected base64 text length per chunk. 2026-12-13:
+  // Pages/Fastly intermittently served 0-byte bodies for
+  // plain URLs (index.js, worklets, chunks) -- one empty
+  // chunk killed the load on a stuck bar with no retry.
+  // Every fetch is now versioned, length-validated and
+  // retried; a short/empty body can never reach atob.
+  const chunkLen = {"index.pck": [1907896],
+    "index.wasm": Array(26).fill(2000000).concat([686340])};
+  async function fetchChunk(part, want, noStore){
+    let lastErr = null;
+    for (let attempt=0; attempt<5; attempt++){
+      try {
+        const url = part + "?v=20261213h" + (attempt ? "&r="+attempt : "");
+        const r = await origFetch(url, noStore || attempt ? {cache:"no-store"} : undefined);
+        const t = await r.text();
+        if (r.ok && t.trim().length === want) return t;
+        lastErr = new Error(part+" got "+t.trim().length+" of "+want+" bytes");
+      } catch(e){ lastErr = e; }
+      await new Promise(res => setTimeout(res, 400*(attempt+1)));
+    }
+    throw lastErr;
+  }
   async function loadB64(name, count){
     let s = "";
     for (let i=0;i<count;i++){
@@ -140,12 +162,8 @@ body {
       // PCK must never come from HTTP cache: GitHub Pages
       // serves max-age=600, so a refresh minutes after a
       // push ran the STALE build (2026-12-12 23:58 void
-      // fall was the pre-floor-fix PCK). Wasm is engine-
-      // only and stays cacheable.
-      const r = name === "index.pck"
-        ? await origFetch(part + "?v=20261213g", {cache: "no-store"})
-        : await origFetch(part);
-      s += await r.text();
+      // fall was the pre-floor-fix PCK).
+      s += await fetchChunk(part, chunkLen[name][i], name === "index.pck");
     }
     const bin = atob(s.trim());
     const bytes = new Uint8Array(bin.length);
@@ -164,9 +182,25 @@ body {
   };
 })();
 </script>
-<script src="index.js"></script>
+<script>
+// Engine script with the same retry/validate treatment:
+// an empty index.js left Engine undefined and the bar stuck.
+window.__loadEngineScript = async function(){
+  for (let attempt=0; attempt<5; attempt++){
+    try {
+      const r = await fetch("index.js?v=20261213h"+(attempt?"&r="+attempt:""),
+        attempt ? {cache:"no-store"} : undefined);
+      const t = await r.text();
+      if (r.ok && t.length === 279815){ (0,eval)(t); if (typeof Engine !== "undefined") return; }
+    } catch(e){}
+    await new Promise(res => setTimeout(res, 400*(attempt+1)));
+  }
+  throw new Error("index.js failed to load after retries");
+};
+</script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1312648,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+function __aimLabInit(){
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1430920,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -269,6 +303,13 @@ const engine = new Engine(GODOT_CONFIG);
 		}, displayFailureNotice);
 	}
 }());
+}
+window.__loadEngineScript().then(__aimLabInit, function(err){
+  var n=document.getElementById('status-notice');
+  var o=document.getElementById('status');
+  if(o) o.style.visibility='visible';
+  if(n){ n.style.display='block'; n.textContent='Load failed: '+err.message+' -- please refresh.'; }
+});
 		</script>
 	</body>
 </html>
