@@ -151,7 +151,7 @@ body {
     let lastErr = null;
     for (let attempt=0; attempt<8; attempt++){
       try {
-        const url = part + "?v=20261215n" + (attempt ? "&r="+attempt+"-"+Date.now() : "");
+        const url = part + "?v=20261215o" + (attempt ? "&r="+attempt+"-"+Date.now() : "");
         const r = await origFetch(url, noStore || attempt ? {cache:"no-store"} : undefined);
         const t = await r.text();
         const body = t.trim();
@@ -164,19 +164,43 @@ body {
   }
   async function loadB64(name){
     const lens = chunkLen[name];
-    let s = "";
+    const parts = [];
     for (let i=0;i<lens.length;i++){
       const part = name+"."+i+".b64";
       // PCK must never come from HTTP cache: GitHub Pages
       // serves max-age=600, so a refresh minutes after a
       // push ran the STALE build (2026-12-12 23:58 void
       // fall was the pre-floor-fix PCK).
-      s += await fetchChunk(part, lens[i], name === "index.pck");
+      parts.push(await fetchChunk(part, lens[i], name === "index.pck"));
     }
-    const bin = atob(s.trim());
-    const bytes = new Uint8Array(bin.length);
-    for (let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-    return bytes;
+    // Decode PER CHUNK, never join-then-atob (2026-12-15
+    // atob bug: PCK was split into byte quarters and each
+    // quarter base64-encoded separately, so chunks 0-2 end
+    // in "==" padding; joined, that padding sits mid-string
+    // and atob throws "not correctly encoded"). Per-chunk
+    // decode is correct for byte-split chunks AND for
+    // base64-string splits on a multiple-of-4 boundary
+    // (the wasm chunks). Fall back to joined decode if a
+    // chunk boundary ever lands off a 4-char group.
+    try {
+      const segs = parts.map(function(t){
+        const bin = atob(t.trim());
+        const b = new Uint8Array(bin.length);
+        for (let i=0;i<bin.length;i++) b[i]=bin.charCodeAt(i);
+        return b;
+      });
+      let total = 0;
+      segs.forEach(function(b){ total += b.length; });
+      const bytes = new Uint8Array(total);
+      let off = 0;
+      segs.forEach(function(b){ bytes.set(b, off); off += b.length; });
+      return bytes;
+    } catch(e) {
+      const bin = atob(parts.join("").trim());
+      const bytes = new Uint8Array(bin.length);
+      for (let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+      return bytes;
+    }
   }
   window.fetch = async function(input, init){
     const url = typeof input === "string" ? input : input.url;
@@ -196,7 +220,7 @@ body {
 window.__loadEngineScript = async function(){
   for (let attempt=0; attempt<5; attempt++){
     try {
-      const r = await fetch("index.js?v=20261215n"+(attempt?"&r="+attempt:""),
+      const r = await fetch("index.js?v=20261215o"+(attempt?"&r="+attempt:""),
         attempt ? {cache:"no-store"} : undefined);
       const t = await r.text();
       if (r.ok && t.length === 279815){ (0,eval)(t); if (typeof Engine !== "undefined") return; }
