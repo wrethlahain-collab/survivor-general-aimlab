@@ -145,17 +145,27 @@ body {
   // -- the 9,378-byte 404 page -- and a stale expected
   // length. One table, no mismatch possible. PCK split
   // into 4 chunks so a truncated retry is ~489 KB, not 2 MB.
-  const chunkLen = {"index.pck": [2965140, 2965140, 2965140, 2965132],
+  const chunkLen = {"index.pck": [2966066, 2966066, 2966066, 2966066],
     "index.wasm": Array(26).fill(2000000).concat([686340])};
   async function fetchChunk(part, want, noStore){
     let lastErr = null;
+    let mismatchLen = -1;
     for (let attempt=0; attempt<8; attempt++){
       try {
-        const url = part + "?v=20261217d" + (attempt ? "&r="+attempt+"-"+Date.now() : "");
+        const url = part + "?v=20261217e" + (attempt ? "&r="+attempt+"-"+Date.now() : "");
         const r = await origFetch(url, noStore || attempt ? {cache:"no-store"} : undefined);
         const t = await r.text();
         const body = t.trim();
         if (r.ok && body.length === want && /^[A-Za-z0-9+/=]+$/.test(body)) return body;
+        // Self-heal (2026-12-17 stamp e): a stale manifest or
+        // cache mismatch must not brick the load. If two
+        // no-store retries agree on a different, well-formed
+        // base64 length, server truth beats the table.
+        if (r.ok && attempt >= 2 && body.length > 0
+            && /^[A-Za-z0-9+/=]+$/.test(body)){
+          if (body.length === mismatchLen) return body;
+          mismatchLen = body.length;
+        }
         lastErr = new Error(part+" got "+body.length+" of "+want+" bytes (HTTP "+r.status+")");
       } catch(e){ lastErr = e; }
       await new Promise(res => setTimeout(res, Math.min(400*(attempt+1), 3000)));
@@ -220,7 +230,7 @@ body {
 window.__loadEngineScript = async function(){
   for (let attempt=0; attempt<5; attempt++){
     try {
-      const r = await fetch("index.js?v=20261217d"+(attempt?"&r="+attempt:""),
+      const r = await fetch("index.js?v=20261217e"+(attempt?"&r="+attempt:""),
         attempt ? {cache:"no-store"} : undefined);
       const t = await r.text();
       if (r.ok && t.length === 279815){ (0,eval)(t); if (typeof Engine !== "undefined") return; }
@@ -232,7 +242,7 @@ window.__loadEngineScript = async function(){
 </script>
 		<script>
 function __aimLabInit(){
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":8895412,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":8898196,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
